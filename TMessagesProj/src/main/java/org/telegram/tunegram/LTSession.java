@@ -597,13 +597,17 @@ public final class LTSession {
         java.util.IdentityHashMap<MessageObject, String> ids = new java.util.IdentityHashMap<>();
         MessageObject cur = player.loadedMessage();
         String curItem = player.loadedItem();
+        if (cur != null && curItem != null && model.item(curItem) != null) {
+            ids.put(cur, curItem); // the object in the player always maps to the current item
+        }
         for (LTModel.Item it : model.queue) {
             MessageObject m = resolver.get(it);
             if (m == null) {
                 continue;
             }
             if (cur != null && it.itemId.equals(curItem)) {
-                m = cur;
+                list.add(cur);
+                continue;
             }
             if (ids.containsKey(m)) {
                 // The same track queued twice: each row needs its own object so rows map to items.
