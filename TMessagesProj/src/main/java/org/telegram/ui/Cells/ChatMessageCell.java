@@ -12064,7 +12064,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             } else if (drawInstantViewType == 14) {
                 str = getString(R.string.ViewChatList).toUpperCase();
             } else if (drawInstantViewType == 15) {
-                str = getString(R.string.BotWebAppInstantViewOpen).toUpperCase();
+                str = org.telegram.tunegram.LT.inviteButtonText(currentMessageObject, getString(R.string.BotWebAppInstantViewOpen).toUpperCase()); // Tunegram
             } else if (drawInstantViewType == 16) {
                 str = getString(R.string.OpenLink).toUpperCase();
             } else if (drawInstantViewType == 17) {

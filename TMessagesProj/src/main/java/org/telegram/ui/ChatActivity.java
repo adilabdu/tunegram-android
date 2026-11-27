@@ -1297,6 +1297,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_WELCOME_REVERT = 116;
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
+    public final static int OPTION_TUNEGRAM_ADD_TO_QUEUE = 1001; // Tunegram
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -34293,6 +34294,10 @@ public class ChatActivity extends BaseFragment implements
         }
         boolean preserveDim = false;
         switch (option) {
+            case OPTION_TUNEGRAM_ADD_TO_QUEUE: { // Tunegram
+                org.telegram.tunegram.LT.addToQueue(selectedObject);
+                break;
+            }
             case OPTION_RETRY: {
                 final MessageObject object = selectedObject;
                 final MessageObject.GroupedMessages group = selectedObjectGroup;
@@ -46769,6 +46774,7 @@ public class ChatActivity extends BaseFragment implements
                             items.add(LocaleController.getString(R.string.SaveToMusic));
                             options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
                             icons.add(R.drawable.msg_download);
+                            if (org.telegram.tunegram.LT.canAddToQueue(selectedObject)) { items.add("Add to shared queue"); options.add(OPTION_TUNEGRAM_ADD_TO_QUEUE); icons.add(R.drawable.msg_add); } // Tunegram
                         } else if (selectedObject.isDocument() && !noforwardsOrPaidMedia && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()) {
                             items.add(LocaleController.getString(R.string.SaveToDownloads));
                             options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
@@ -46793,6 +46799,7 @@ public class ChatActivity extends BaseFragment implements
                                 icons.add(R.drawable.msg_shareout);
                             }
                         } else if (selectedObject.isMusic() && !selectedObject.isVoiceOnce() && !selectedObject.isRoundOnce()) {
+                            if (org.telegram.tunegram.LT.canAddToQueue(selectedObject)) { items.add("Add to shared queue"); options.add(OPTION_TUNEGRAM_ADD_TO_QUEUE); icons.add(R.drawable.msg_add); } // Tunegram
                             items.add(LocaleController.getString(R.string.SaveToMusic));
                             options.add(OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC);
                             icons.add(R.drawable.msg_download);

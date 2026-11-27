@@ -65,6 +65,7 @@ public class MusicPlayerReceiver extends BroadcastReceiver {
                     MediaController.getInstance().playNextMessage();
                     break;
                 case MusicPlayerService.NOTIFY_CLOSE:
+                    if (org.telegram.tunegram.LT.interceptClose()) break; // Tunegram
                     MediaController.getInstance().cleanupPlayer(true, true);
                     break;
                 case MusicPlayerService.NOTIFY_PREVIOUS:

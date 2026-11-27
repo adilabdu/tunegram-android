@@ -793,6 +793,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         repeatButton.setShowedFromBottom(true);
 
         repeatButton.setDelegate(id -> {
+            if (org.telegram.tunegram.LT.interceptRepeatMenu(id)) return; // Tunegram: shared shuffle/repeat
             if (id == 1 || id == 2) {
                 boolean oldReversed = SharedConfig.playOrderReversed;
                 if (SharedConfig.playOrderReversed && id == 1 || SharedConfig.shuffleMusic && id == 2) {
@@ -1449,6 +1450,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
             });
             itemTouchHelper.attachToRecyclerView(listView);
+        } else { // Tunegram: drag to reorder / swipe to remove in the shared queue
+            itemTouchHelper = org.telegram.tunegram.LTUi.createQueueTouchHelper(listView, playlist, listAdapter);
+            itemTouchHelper.attachToRecyclerView(listView);
         }
 
         containerView.addView(playerLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 179 + (!isMyList() && !noforwards ? 52 : 0), Gravity.LEFT | Gravity.BOTTOM));
@@ -1483,6 +1487,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         updateTitle(false);
         updateRepeatButton();
         updateEmptyView();
+        org.telegram.tunegram.LTUi.attachPlayer(this, (FrameLayout) containerView, playerLayout, titleTextView, authorTextView, actionBar); // Tunegram
     }
 
     @Override
@@ -1846,6 +1851,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.messagePlayingDidStart || id == NotificationCenter.messagePlayingPlayStateChanged || id == NotificationCenter.messagePlayingDidReset) {
             updateTitle(id == NotificationCenter.messagePlayingDidReset && (Boolean) args[1]);
+            org.telegram.tunegram.LTUi.refreshPlayerViews(this); // Tunegram
             if (id == NotificationCenter.messagePlayingDidReset || id == NotificationCenter.messagePlayingPlayStateChanged) {
                 int count = listView.getChildCount();
                 for (int a = 0; a < count; a++) {
@@ -2526,7 +2532,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (searchWas) {
                 messageObject = searchResult.get(position);
                 needDivider = position + 1 < searchResult.size();
-            } else if (savedMusicList != null ? !SharedConfig.playOrderReversed : SharedConfig.playOrderReversed) {
+            } else if (org.telegram.tunegram.LT.isSessionPlaylist() || (savedMusicList != null ? !SharedConfig.playOrderReversed : SharedConfig.playOrderReversed)) { // Tunegram: session queue in play order
                 messageObject = playlist.get(position);
                 needDivider = position + 1 < playlist.size();
             } else {
@@ -2536,7 +2542,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (messageObject != null) {
                 messageObject.setQuery(searchQuery);
             }
-            if (isMyList()) {
+            final boolean ltQueue = !searchWas && org.telegram.tunegram.LT.isSessionPlaylist(); // Tunegram
+            if (isMyList() || ltQueue) {
                 onReorderTouch = (v, e) -> {
                     if (e.getAction() == MotionEvent.ACTION_DOWN) {
                         itemTouchHelper.startDrag(listView.getChildViewHolder(cell));
@@ -2547,7 +2554,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 onReorderTouch = null;
             }
             ThemeBind.backgroundColor(cell, Theme.key_dialogBackground, resourcesProvider);
-            cell.setMessageObject(messageObject, isMyList(), isMyList() || noforwards || messageObject.getId() <= 0 ? null : btn -> showOptions(cell, messageObject), needDivider, onReorderTouch);
+            cell.setMessageObject(messageObject, isMyList() || ltQueue, isMyList() || ltQueue || noforwards || messageObject.getId() <= 0 ? null : btn -> showOptions(cell, messageObject), needDivider, onReorderTouch);
         }
 
         @Override
@@ -3547,6 +3554,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private ValueAnimator rightPaddingAnimator;
 
     private void setCustomPaddingRight(int padding, boolean animated) {
+        padding = org.telegram.tunegram.LTUi.adjustTitlePadding(this, padding); // Tunegram
         if (rightPaddingAnimator != null) {
             rightPaddingAnimator.cancel();
             rightPaddingAnimator = null;

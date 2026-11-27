@@ -734,7 +734,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 if (button != null) {
                     ThemeBind.textColor(button, Theme.key_text_RedBold, resourcesProvider);
                 }
-            } else {
+            } else if (!org.telegram.tunegram.LT.interceptClose()) { // Tunegram: ✕ leaves Listen Together
                 MediaController.getInstance().cleanupPlayer(true, true);
             }
         });
@@ -2032,6 +2032,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 TypefaceSpan span = new TypefaceSpan(AndroidUtilities.bold(), 0, getThemedColor(Theme.key_inappPlayerPerformer));
                 stringBuilder.setSpan(span, 0, messageObject.getMusicAuthor().length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
                 titleTextView.setText(stringBuilder, !create && wasVisible && isMusic);
+                org.telegram.tunegram.LTUi.decorateMiniPlayer(this, titleTextView); // Tunegram
             }
         }
     }

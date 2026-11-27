@@ -103,6 +103,19 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
             ndk.debugSymbolLevel = 'FULL'
         }
+
+        // Tunegram: local iteration build. Same applicationId, signing, manifest and native
+        // libraries as release (libraries fall back to their release variant), without R8.
+        releaseNoMinify {
+            initWith release
+            minifyEnabled false
+            shrinkResources false
+            matchingFallbacks = ['release']
+        }
+    }
+
+    sourceSets.releaseNoMinify {
+        manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_SDK23.xml'
     }
 
     sourceSets.debug {

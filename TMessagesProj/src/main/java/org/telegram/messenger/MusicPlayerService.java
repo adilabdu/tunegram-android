@@ -81,7 +81,9 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
         @Override
         public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                org.telegram.tunegram.LT.beginSystem(org.telegram.tunegram.LT.REASON_CALL); try { // Tunegram: unplugged = local interruption
                 MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
+                } finally { org.telegram.tunegram.LT.endSystem(); }
             }
         }
     };
@@ -240,6 +242,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
     public int onStartCommand(Intent intent, int flags, int startId) {
         try {
             if (intent != null && (getPackageName() + ".STOP_PLAYER").equals(intent.getAction())) {
+                if (org.telegram.tunegram.LT.interceptClose()) return START_NOT_STICKY; // Tunegram
                 MediaController.getInstance().cleanupPlayer(true, true);
                 return START_NOT_STICKY;
             }
@@ -554,7 +557,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                     nm.notify(ID_NOTIFICATION, notification);
                 }
             } else {
-                if (isPlaying) {
+                if (isPlaying || org.telegram.tunegram.LT.isActive()) { // Tunegram: stay foreground for the whole session
                     startForeground(ID_NOTIFICATION, notification);
                 } else {
                     stopForeground(false);
@@ -836,7 +839,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
             MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
             if (messageObject != null) {
                 createNotification(messageObject, false);
-            } else {
+            } else if (!org.telegram.tunegram.LT.isActive()) { // Tunegram
                 stopSelf();
             }
         } else if (id == NotificationCenter.messagePlayingDidSeek) {

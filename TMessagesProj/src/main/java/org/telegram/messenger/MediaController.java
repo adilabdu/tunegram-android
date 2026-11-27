@@ -89,6 +89,7 @@ import org.telegram.messenger.chromecast.ChromecastFileServer;
 import org.telegram.messenger.chromecast.ChromecastMedia;
 import org.telegram.messenger.chromecast.ChromecastMediaVariations;
 import org.telegram.messenger.video.MediaCodecVideoConvertor;
+import org.telegram.tunegram.LT;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.InputSerializedData;
@@ -1546,7 +1547,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         AndroidUtilities.runOnUIThread(() -> {
                             if (state == TelephonyManager.CALL_STATE_RINGING) {
                                 if (isPlayingMessage(playingMessageObject) && !isMessagePaused()) {
-                                    pauseMessage(playingMessageObject);
+                                    LT.beginSystem(LT.REASON_CALL); try { pauseMessage(playingMessageObject); } finally { LT.endSystem(); } // Tunegram
                                 } else if (isRecordingAudio()) {
                                     stopRecording(2, false, 0, false, 0);
                                 }
@@ -1628,6 +1629,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     @Override
     public void onAudioFocusChange(int focusChange) {
         AndroidUtilities.runOnUIThread(() -> {
+            LT.beginSystem(focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ? LT.REASON_OTHER_AUDIO : LT.REASON_CALL); try { // Tunegram
             if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
                 if (isPlayingMessage(getPlayingMessageObject()) && !isMessagePaused()) {
                     pauseMessage(playingMessageObject);
@@ -1652,6 +1654,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
             }
             setPlayerVolume();
+            } finally { LT.endSystem(); } // Tunegram
         });
     }
 
@@ -2054,7 +2057,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 if(message != null && isPlayingMessage(message) && !isMessagePaused() && (message.isMusic() || message.isVoice())){
                     wasPlayingAudioBeforePause = true;
                 }
-                pauseMessage(message);
+                LT.beginSystem(LT.REASON_OTHER_AUDIO); try { pauseMessage(message); } finally { LT.endSystem(); } // Tunegram
             }
         } else if (id == NotificationCenter.musicListLoaded) {
             if (currentSavedMusicList != null && args[0] == currentSavedMusicList) {
@@ -2550,6 +2553,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void cleanupPlayer(boolean notify, boolean stopService, boolean byVoiceEnd, boolean transferPlayerToPhotoViewer) {
+        stopService = stopService && !LT.keepService(); // Tunegram: the service lives for the whole session
         if (stopService && restoreMusicPlaylistState()) {
             return;
         }
@@ -2707,6 +2711,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public boolean seekToProgress(MessageObject messageObject, float progress) {
+        if (LT.interceptSeek(messageObject, progress, -1)) return true; // Tunegram
         final MessageObject playingMessageObject = this.playingMessageObject;
         if (audioPlayer == null && videoPlayer == null || messageObject == null || playingMessageObject == null || !isSamePlayingMessage(messageObject)) {
             return false;
@@ -2740,6 +2745,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public boolean seekToProgressMs(MessageObject messageObject, long progressMs) {
+        if (LT.interceptSeek(messageObject, -1, progressMs)) return true; // Tunegram
         final MessageObject playingMessageObject = this.playingMessageObject;
         if (audioPlayer == null && videoPlayer == null || messageObject == null || playingMessageObject == null || !isSamePlayingMessage(messageObject)) {
             return false;
@@ -2945,6 +2951,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public boolean setPlaylist(ArrayList<MessageObject> messageObjects, MessageObject current, long mergeDialogId, boolean loadMusic, PlaylistGlobalSearchParams params, long topicId) {
+        if (LT.interceptSetPlaylist(current)) return true; // Tunegram
         if (playingMessageObject == current) {
             int newIdx = playlist.indexOf(current);
             if (newIdx >= 0) {
@@ -3016,15 +3023,34 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         });
     }
 
+    // Tunegram: Listen Together owns the playlist (explicit order: no sorting, paging or reordering).
+    public void setCustomPlaylist(ArrayList<MessageObject> ordered, MessageObject current) {
+        currentSavedMusicList = null;
+        playlistGlobalSearchParams = null;
+        playlistClassGuid = 0;
+        loadingPlaylist = false;
+        forceLoopCurrentPlaylist = true;
+        playlist.clear();
+        playlistMap.clear();
+        shuffledPlaylist.clear();
+        playlist.addAll(ordered);
+        for (int a = 0; a < ordered.size(); a++) {
+            playlistMap.put(ordered.get(a).getId(), ordered.get(a));
+        }
+        currentPlaylistNum = Math.max(0, current != null ? playlist.indexOf(current) : 0);
+    }
+
     public boolean hasNoNextVoiceOrRoundVideoMessage() {
         return playingMessageObject == null || (!playingMessageObject.isVoice() && !playingMessageObject.isRoundVideo()) || voiceMessagesPlaylist == null || voiceMessagesPlaylist.size() <= 1 || !voiceMessagesPlaylist.contains(playingMessageObject) || voiceMessagesPlaylist.indexOf(playingMessageObject) >= (voiceMessagesPlaylist.size() - 1);
     }
 
     public void playNextMessage() {
+        if (LT.interceptNext()) return; // Tunegram
         playNextMessageWithoutOrder(false);
     }
 
     public boolean findMessageInPlaylistAndPlay(MessageObject messageObject) {
+        if (LT.interceptJump(messageObject)) return true; // Tunegram
         int index = playlist.indexOf(messageObject);
         if (index == -1) {
             return playMessage(messageObject);
@@ -3035,6 +3061,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void playMessageAtIndex(int index) {
+        if (index >= 0 && index < playlist.size() && LT.interceptJump(playlist.get(index))) return; // Tunegram
         if (currentPlaylistNum < 0 || currentPlaylistNum >= playlist.size()) {
             return;
         }
@@ -3113,6 +3140,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void playPreviousMessage() {
+        if (LT.interceptPrevious()) return; // Tunegram
         ArrayList<MessageObject> currentPlayList = SharedConfig.shuffleMusic ? shuffledPlaylist : playlist;
         if (currentPlayList.isEmpty() || currentPlaylistNum < 0 || currentPlaylistNum >= currentPlayList.size()) {
             return;
@@ -3726,6 +3754,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (messageObject == null) {
             return false;
         }
+        if (LT.interceptPlay(messageObject)) return true; // Tunegram
         isSilent = silent;
         checkVolumeBarUI();
         if ((audioPlayer != null || videoPlayer != null) && isSamePlayingMessage(messageObject)) {
@@ -3975,9 +4004,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         if (tag != playerNum) {
                             return;
                         }
+                        LT.onAudioPlayerState(messageObject, playWhenReady, playbackState); // Tunegram
                         if (playbackState == ExoPlayer.STATE_ENDED || (playbackState == ExoPlayer.STATE_IDLE || playbackState == ExoPlayer.STATE_BUFFERING) && playWhenReady && messageObject.audioProgress >= 0.999f) {
                             messageObject.audioProgress = 1f;
                             NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingProgressDidChanged, messageObject.getId(), 0);
+                            if (LT.onAudioPlayerEnded(messageObject)) return; // Tunegram: the session advances
                             final boolean restored = restoreMusicPlaylistState();
                             if (!restored) {
                                 if (!playlist.isEmpty() && (playlist.size() > 1 || !messageObject.isVoice())) {
@@ -3999,7 +4030,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                     @Override
                     public void onError(VideoPlayer player, Exception e) {
-
+                        LT.onAudioPlayerError(messageObject); // Tunegram
                     }
 
                     @Override
@@ -4368,6 +4399,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void setPlaybackOrderType(int type) {
+        if (LT.interceptOrder(type)) return; // Tunegram
         boolean oldShuffle = SharedConfig.shuffleMusic;
         SharedConfig.setPlaybackOrderType(type);
         if (oldShuffle != SharedConfig.shuffleMusic) {
@@ -4396,7 +4428,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     public void tryResumePausedAudio() {
         MessageObject message = getPlayingMessageObject();
         if (message!= null && isMessagePaused() && wasPlayingAudioBeforePause && (message.isVoice() || message.isMusic())) {
-            playMessage(message);
+            LT.beginSystem(LT.REASON_OTHER_AUDIO); try { playMessage(message); } finally { LT.endSystem(); } // Tunegram
         }
         wasPlayingAudioBeforePause = false;
     }
@@ -4406,6 +4438,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public boolean pauseMessage(MessageObject messageObject, boolean smoothFade) {
+        if (LT.interceptPause(messageObject)) return true; // Tunegram
         if (audioPlayer == null && videoPlayer == null || messageObject == null || playingMessageObject == null || !isSamePlayingMessage(messageObject)) {
             return false;
         }
@@ -7483,6 +7516,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (savedMusicPlaylistState == null) {
             return false;
         }
+        if (LT.isActive()) { savedMusicPlaylistState = null; return false; } // Tunegram: the session reloads its own item
 
         final SavedMusicPlaylistState state = savedMusicPlaylistState;
         savedMusicPlaylistState = null;

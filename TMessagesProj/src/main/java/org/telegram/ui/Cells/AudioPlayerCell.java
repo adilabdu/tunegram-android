@@ -367,6 +367,7 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
                 }
             }
         }
+        org.telegram.tunegram.LTUi.drawAddedBy(this, canvas, currentMessageObject); // Tunegram: "added by" in the shared queue
     }
 
     private int getMiniIconForCurrentState() {
