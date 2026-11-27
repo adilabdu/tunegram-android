@@ -151,6 +151,20 @@ public final class LT {
         return m != null && m.getDialogId() == lastAudioDialog && m.getId() == lastAudioMsgId && lastAudioState == state;
     }
 
+    /** Player repeat icon: the session's shared repeat mode (0 off, 1 all, 2 one) in a session. */
+    public static int repeatModeOr(int fallback) {
+        LTSession s = session();
+        if (s == null) {
+            return fallback;
+        }
+        return "one".equals(s.model.repeat) ? 2 : "all".equals(s.model.repeat) ? 1 : 0;
+    }
+
+    public static boolean shuffleOr(boolean fallback) {
+        LTSession s = session();
+        return s != null ? s.model.shuffle : fallback;
+    }
+
     public static void onAudioPlayerState(MessageObject m, boolean playWhenReady, int playbackState) {
         if (m != null) {
             lastAudioDialog = m.getDialogId();

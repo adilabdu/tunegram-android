@@ -296,6 +296,7 @@ public final class LTUi {
         boolean canStart = playing != null && playing.isMusic() && playing.getId() > 0;
         pv.button.setVisibility(in || canStart ? View.VISIBLE : View.GONE);
 
+        pv.alert.updateRepeatButton();
         boolean showPill = in && s.ownsPlaylist();
         pv.pill.setVisibility(showPill ? View.VISIBLE : View.GONE);
         if (showPill) {

@@ -53,8 +53,10 @@ final class LTResolver {
         MessageObject m = cache.get(key(did, it.msgId));
         if (m == null) {
             m = findLoaded(did, (int) it.msgId);
-            if (m != null) {
+            if (m != null && docMatches(m, it)) {
                 cache.put(key(did, it.msgId), m);
+            } else {
+                m = null;
             }
         }
         return m;
@@ -196,6 +198,55 @@ final class LTResolver {
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> finish(items, res, after)));
     }
 
+    private static boolean docMatches(MessageObject m, LTModel.Item it) {
+        if (m == null || m.getDocument() == null) {
+            return false;
+        }
+        return TextUtils.isEmpty(it.docId) || "0".equals(it.docId) || String.valueOf(m.getDocument().id).equals(it.docId);
+    }
+
+    /**
+     * Message ids are per account in private chats and basic groups, so (chat, msg_id) from another
+     * member can point at a different message here. Fall back to finding the same document among the
+     * chat's recent music (up to 300 tracks).
+     */
+    private void searchByDocument(LTModel.Item it, long did, int offsetId, int page, Done done) {
+        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        req.peer = MessagesController.getInstance(account).getInputPeer(did);
+        if (req.peer == null || page >= 3) {
+            done.run(null);
+            return;
+        }
+        req.q = "";
+        req.filter = new TLRPC.TL_inputMessagesFilterMusic();
+        req.limit = 100;
+        req.offset_id = offsetId;
+        ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!(res instanceof TLRPC.messages_Messages)) {
+                done.run(null);
+                return;
+            }
+            TLRPC.messages_Messages r = (TLRPC.messages_Messages) res;
+            MessagesController.getInstance(account).putUsers(r.users, false);
+            MessagesController.getInstance(account).putChats(r.chats, false);
+            int minId = Integer.MAX_VALUE;
+            for (TLRPC.Message msg : r.messages) {
+                minId = Math.min(minId, msg.id);
+                TLRPC.Document d = MessageObject.getDocument(msg);
+                if (d != null && String.valueOf(d.id).equals(it.docId)) {
+                    MessageObject m = new MessageObject(account, msg, false, true);
+                    done.run(m.isMusic() ? m : null);
+                    return;
+                }
+            }
+            if (r.messages.size() < 100 || minId == Integer.MAX_VALUE) {
+                done.run(null);
+            } else {
+                searchByDocument(it, did, minId, page + 1, done);
+            }
+        }));
+    }
+
     private void finish(ArrayList<LTModel.Item> items, TLObject res, Runnable after) {
         HashMap<Integer, TLRPC.Message> byId = new HashMap<>();
         if (res instanceof TLRPC.messages_Messages) {
@@ -213,9 +264,25 @@ final class LTResolver {
             MessageObject m = null;
             if (msg != null && !(msg instanceof TLRPC.TL_messageEmpty) && MessageObject.getDialogId(msg) == did) {
                 m = new MessageObject(account, msg, false, true);
-                if (!m.isMusic()) {
+                if (!m.isMusic() || !docMatches(m, it)) {
                     m = null;
                 }
+            }
+            if (m == null && !LT.isChannelChatId(it.chatId) && !TextUtils.isEmpty(it.docId)) {
+                final ArrayList<Done> list = waiting.remove(k);
+                searchByDocument(it, did, 0, 0, found -> {
+                    if (found != null) {
+                        cache.put(k, found);
+                    } else {
+                        failed.add(k);
+                    }
+                    if (list != null) {
+                        for (Done d : list) {
+                            d.run(found);
+                        }
+                    }
+                });
+                continue;
             }
             if (m != null) {
                 cache.put(k, m);

@@ -2130,15 +2130,16 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     }
 
     public void updateRepeatButton() {
-        int mode = SharedConfig.repeatMode;
+        int mode = org.telegram.tunegram.LT.repeatModeOr(SharedConfig.repeatMode); // Tunegram: shared repeat/shuffle in a session
+        final boolean shuffleMusic = org.telegram.tunegram.LT.shuffleOr(SharedConfig.shuffleMusic), playOrderReversed = !org.telegram.tunegram.LT.isActive() && SharedConfig.playOrderReversed;
         if (mode == 0 || mode == 1) {
-            if (SharedConfig.shuffleMusic) {
+            if (shuffleMusic) {
                 if (mode == 0) {
                     repeatButton.setIcon(R.drawable.player_new_shuffle);
                 } else {
                     repeatButton.setIcon(R.drawable.player_new_repeat_shuffle);
                 }
-            } else if (SharedConfig.playOrderReversed) {
+            } else if (playOrderReversed) {
                 if (mode == 0) {
                     repeatButton.setIcon(R.drawable.player_new_order);
                 } else {
@@ -2147,7 +2148,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             } else {
                 repeatButton.setIcon(R.drawable.player_new_repeatall);
             }
-            if (mode == 0 && !SharedConfig.shuffleMusic && !SharedConfig.playOrderReversed) {
+            if (mode == 0 && !shuffleMusic && !playOrderReversed) {
                 repeatButton.setTag(Theme.key_player_button);
                 repeatButton.setIconColor(getThemedColor(Theme.key_player_button));
                 Theme.setSelectorDrawableColor(repeatButton.getBackground(), getThemedColor(Theme.key_listSelector), true);
@@ -2157,7 +2158,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 repeatButton.setIconColor(getThemedColor(Theme.key_player_buttonActive));
                 Theme.setSelectorDrawableColor(repeatButton.getBackground(), getThemedColor(Theme.key_player_buttonActive) & 0x19ffffff, true);
                 if (mode == 0) {
-                    if (SharedConfig.shuffleMusic) {
+                    if (shuffleMusic) {
                         repeatButton.setContentDescription(LocaleController.getString(R.string.ShuffleList));
                     } else {
                         repeatButton.setContentDescription(LocaleController.getString(R.string.ReverseOrder));

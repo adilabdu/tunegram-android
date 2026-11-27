@@ -393,6 +393,8 @@ public final class LTSession {
         pump();
     }
 
+    static final boolean DEBUG = true;
+
     static void log(String msg) {
         android.util.Log.i("Tunegram", msg);
     }

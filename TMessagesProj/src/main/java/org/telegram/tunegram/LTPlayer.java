@@ -25,6 +25,11 @@ final class LTPlayer {
     private boolean buffering;
     private int loadGen;
     private long lastLocalCommand;
+    // Seeking while playing costs a re-buffer (a range fetch when streaming). Lead each such seek by
+    // the measured cost, so the player lands on the live position instead of trailing it by the
+    // buffering time (which would otherwise trigger the next correction, and so on).
+    private long seekIssuedAt = -1;
+    private long seekLeadMs = 0;
 
     LTPlayer(LTSession s) {
         this.s = s;
@@ -74,6 +79,7 @@ final class LTPlayer {
         }
         item = id;
         msg = null;
+        seekIssuedAt = -1;
         awaitingReady = true;
         awaitingStart = false;
         buffering = false;
@@ -157,7 +163,8 @@ final class LTPlayer {
             }
             long cur = mc.getProgressMs(msg);
             if (cur < 0 || Math.abs(cur - target) > SEEK_TOLERANCE_MS) {
-                seek(mc, msg, target);
+                seek(mc, msg, target + seekLeadMs);
+                seekIssuedAt = LTSession.now();
             }
             if (mc.isMessagePaused()) {
                 awaitingStart = true;
@@ -183,6 +190,7 @@ final class LTPlayer {
             return;
         }
         awaitingStart = false;
+        seekIssuedAt = -1;
         if (!playerHas(msg)) {
             return;
         }
@@ -207,7 +215,10 @@ final class LTPlayer {
         }
         MediaController mc = MediaController.getInstance();
         boolean playingNow = !mc.isMessagePaused();
-        long target = pos + (playingNow ? Math.max(0, LTSession.now() - ref) : 0);
+        long target = pos + (playingNow ? Math.max(0, LTSession.now() - ref) + seekLeadMs : 0);
+        if (playingNow) {
+            seekIssuedAt = LTSession.now();
+        }
         LT.applying = true;
         try {
             seek(mc, msg, target);
@@ -253,6 +264,11 @@ final class LTPlayer {
         final String id = item;
         final long pos = mc.getProgressMs(msg);
         final boolean playingNow = !mc.isMessagePaused() && LT.lastAudioIs(msg, ExoPlayer.STATE_READY);
+        if (LTSession.DEBUG) {
+            ListenTogetherCore.Playback tl = new ListenTogetherCore.Playback();
+            s.core.playback(LTSession.now(), tl);
+            LTSession.log("query: player=" + pos + " playing=" + playingNow + " timeline=" + tl.posMs + " diff=" + (pos - tl.posMs) + " state=" + LT.lastAudioState);
+        }
         AndroidUtilities.runOnUIThread(() -> s.call(() -> s.core.playerPosition(LTSession.now(), id, pos, playingNow)));
     }
 
@@ -288,6 +304,12 @@ final class LTPlayer {
         }
         final String id = item;
         if (state == ExoPlayer.STATE_READY) {
+            if (playWhenReady && seekIssuedAt >= 0) {
+                long cost = Math.min(1500, LTSession.now() - seekIssuedAt);
+                seekLeadMs = (seekLeadMs + cost) / 2;
+                seekIssuedAt = -1;
+                if (LTSession.DEBUG) LTSession.log("player: seek cost " + cost + " ms, lead now " + seekLeadMs);
+            }
             if (awaitingReady) {
                 awaitingReady = false;
                 { LTSession.log("player: ready " + id); s.call(() -> s.core.playerReady(LTSession.now(), id)); }
@@ -302,6 +324,7 @@ final class LTPlayer {
                 { LTSession.log("player: started " + id + " at " + pos); s.call(() -> s.core.playerStarted(LTSession.now(), id, pos)); }
             }
         } else if (state == ExoPlayer.STATE_BUFFERING) {
+            if (LTSession.DEBUG) LTSession.log("player: buffering pwr=" + playWhenReady);
             if (!awaitingReady && playWhenReady && !buffering) {
                 buffering = true;
                 s.call(() -> s.core.playerBuffering(LTSession.now(), id, true));
